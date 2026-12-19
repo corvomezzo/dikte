@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Dikte Kurulum</title>
 <style>
   :root { --bg: #f4f4f1; --fg: #1b1b1a; --muted: #6d6d68; --card: #fff; --line: #e2e2dc; --accent: #e0472e; }
@@ -21,6 +22,7 @@
                border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700;
                display: grid; place-items: center; font-size: 14px; }
   b { font-weight: 600; }
+  h2 { font-size: 18px; margin: 22px 0 10px; }
   a.btn { display: inline-block; margin-top: 8px; padding: 10px 16px; border-radius: 10px;
           background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
   code { word-break: break-all; font-size: 13px; color: var(--muted); }
@@ -28,19 +30,27 @@
 </head>
 <body>
 <main>
-  <h1>Dikte — iPhone kurulumu</h1>
-  <p class="lead">Bir kerelik. Safari'nin mikrofona izin vermesi için PC'nin yerel sertifikasına güvenmesi gerekiyor.</p>
+  <h1>Dikte · telefon kurulumu</h1>
+  <p class="lead">Bir kerelik. Telefonun mikrofonu kullanabilmesi için bilgisayarın ürettiği yerel sertifikaya güvenmesi gerekiyor. Bu sertifika yalnız ev ağındaki adreslerde geçerlidir.</p>
+
+  <h2>iPhone (Safari)</h2>
   <ol>
-    <li>Bu sayfayı <b>Safari</b>'de açtığından emin ol, sonra sertifikayı indir:<br>
+    <li>Bu sayfanın <b>Safari</b>'de açık olduğundan emin ol, sonra sertifikayı indir:<br>
         <a class="btn" href="/ca.crt">Sertifikayı indir</a><br>
         “Profil indirildi” mesajında <b>Kapat</b>'a dokun.</li>
     <li><b>Ayarlar › Genel › VPN ve Aygıt Yönetimi</b> › “Dikte Yerel CA” › <b>Yükle</b>.</li>
     <li><b>Ayarlar › Genel › Hakkında › Sertifika Güven Ayarları</b> › “Dikte Yerel CA” için anahtarı <b>aç</b>.</li>
-    <li>Uygulamayı açmak için <b>PC ekranındaki QR kodu</b> okut. Erişim anahtarı (token) güvenlik için
-        bu sayfada gösterilmez; yalnızca QR kodda ve PC'deki konsol çıktısında bulunur.</li>
-    <li>Safari'de <b>Paylaş › Ana Ekrana Ekle</b>. Böylece tam ekran açılır ve token kayıtlı kalır.</li>
+    <li>Bilgisayar ekranındaki <b>2. QR kodu</b> okut. Açılınca <b>Paylaş › Ana Ekrana Ekle</b>.</li>
   </ol>
-  <p class="lead" style="margin-top:16px">Uygulama adresi (token'sız):<br><code>{{APP_URL}}</code></p>
+
+  <h2>Android (Chrome)</h2>
+  <ol>
+    <li>Sertifikayı indir: <a class="btn" href="/ca.crt">Sertifikayı indir</a></li>
+    <li><b>Ayarlar › Güvenlik ve gizlilik › Diğer güvenlik ayarları › Şifreleme ve kimlik bilgileri › Sertifika yükle › CA sertifikası</b>, uyarıda <b>Yine de yükle</b>, indirilen <code>dikte-ca.crt</code> dosyasını seç. (Menü adları markaya göre biraz değişir; ayarlarda “sertifika” diye arat.)</li>
+    <li>Bilgisayar ekranındaki <b>2. QR kodu</b> okut (açılmazsa altındaki “Açılmazsa” kodunu). Chrome'da <b>⋮ › Ana ekrana ekle</b>.</li>
+  </ol>
+
+  <p class="lead" style="margin-top:16px">Erişim anahtarı güvenlik için bu sayfada yoktur; yalnız bilgisayar ekranındaki QR kodda bulunur.<br>Uygulama adresi (anahtarsız): <code>{{APP_URL}}</code></p>
 </main>
 </body>
 </html>

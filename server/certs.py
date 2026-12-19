@@ -50,6 +50,17 @@ def lan_ips() -> list[str]:
     return sorted(ip for ip in ips if not ip.startswith(("127.", "169.254.")))
 
 
+def mdns_name(setting: str = "auto") -> str:
+    """Telefonun IP'den bağımsız bulacağı ad (Windows <bilgisayar>.local'i mDNS ile yayınlar).
+    IP kablo/Wi-Fi geçişinde değişir; ana ekran uygulaması bu adı tuttuğu için bozulmaz.
+    .local, CA'nın PERMITTED_DNS kısıtına zaten uyar."""
+    setting = (setting or "").strip()
+    if setting.lower() == "auto":
+        host = socket.gethostname().strip().lower()
+        return f"{host}.local" if host and host.isascii() else ""
+    return setting
+
+
 def primary_ip() -> str:
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:

@@ -80,13 +80,13 @@ def test_clean_text(raw, expected):
 
 
 def test_certs_chain_and_sans(tmp_path):
-    ca_p, cert_p, key_p = certs.ensure_certs(tmp_path, ["192.168.0.12"])
+    ca_p, cert_p, key_p = certs.ensure_certs(tmp_path, ["192.168.1.20"])
     leaf = x509.load_pem_x509_certificate(cert_p.read_bytes())
     ca = x509.load_pem_x509_certificate(ca_p.read_bytes())
     leaf.verify_directly_issued_by(ca)
     ips = [str(i) for i in leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName)
            .value.get_values_for_type(x509.IPAddress)]
-    assert "192.168.0.12" in ips
+    assert "192.168.1.20" in ips
     assert (leaf.not_valid_after_utc - leaf.not_valid_before_utc).days <= 825  # iOS sınırı
     ssl.create_default_context().load_cert_chain(cert_p, key_p)
 
@@ -106,12 +106,12 @@ def test_ca_cannot_sign_public_names(tmp_path):
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
     from cryptography.x509.verification import PolicyBuilder, Store, VerificationError
 
-    ca_p, cert_p, _ = certs.ensure_certs(tmp_path, ["192.168.0.12"])
+    ca_p, cert_p, _ = certs.ensure_certs(tmp_path, ["192.168.1.20"])
     ca = x509.load_pem_x509_certificate(ca_p.read_bytes())
     ca_key = serialization.load_pem_private_key((tmp_path / "ca.key").read_bytes(), password=None)
     verifier = lambda name: PolicyBuilder().store(Store([ca])).build_server_verifier(name)  # noqa: E731
 
-    verifier(x509.IPAddress(ipaddress.ip_address("192.168.0.12"))).verify(
+    verifier(x509.IPAddress(ipaddress.ip_address("192.168.1.20"))).verify(
         x509.load_pem_x509_certificate(cert_p.read_bytes()), [])
 
     def forge(san):

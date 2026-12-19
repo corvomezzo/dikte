@@ -5,10 +5,13 @@ https_port = 8443          # telefon bu porttan uygulamayı açar
 http_port = 8080           # sadece CA sertifikası indirme + kurulum sayfası
 # Boş bırakılırsa LAN IP'leri otomatik bulunur (sertifikaya SAN olarak eklenir)
 hosts = []
+# Telefonun kullandığı adres. "auto" = <bilgisayar adı>.local (IP kablo/Wi-Fi ile değişse de çalışır)
+# "" = eskisi gibi IP kullan
+name = "auto"
 
 [stt]
-backend = "whispercpp"     # "whispercpp" (GPU/Vulkan) veya "faster-whisper" (CPU yedek)
-language = "tr"
+backend = "whispercpp"     # "whispercpp" (ekran kartı/Vulkan, yoksa işlemci) veya "faster-whisper" (CPU yedek)
+language = "tr"            # "auto" = dili kendisi bulur; "en", "de"... da olur
 # Noktalama/büyük harf alışkanlığını yönlendiren başlangıç metni
 prompt = "Merhaba, bugün nasılsın? Toplantı saat üçte, ardından raporu gönderiyorum."
 
@@ -16,7 +19,7 @@ prompt = "Merhaba, bugün nasılsın? Toplantı saat üçte, ardından raporu g�
 exe = "bin/whisper-server.exe"
 model = "models/ggml-large-v3-turbo-q8_0.bin"
 port = 8178
-threads = 6
+threads = 0                # 0 = otomatik (işlemci çekirdeğine göre)
 flash_attn = true
 
 [stt.faster_whisper]
@@ -34,3 +37,6 @@ min_words = 4              # "Temizle" modunda bundan kısa dikteler Gemini'ye g
 [inject]
 mode = "type"              # "type" (Unicode SendInput) veya "paste" (pano + Ctrl+V)
 trailing_space = true      # her dikte parçasından sonra boşluk ekle
+# Bu programlar odaktayken "paste" kullanılır: bazı terminaller hızlı tuş vuruşlarını sırasız işler, harfler karışır
+paste_apps = ["wave.exe", "windowsterminal.exe", "code.exe", "cursor.exe"]
+

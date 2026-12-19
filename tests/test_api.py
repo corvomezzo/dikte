@@ -104,3 +104,37 @@ def test_setup_page_never_leaks_token(tmp_path):
     page = c.get("/").text
     assert "https://192.168.0.2:8443/" in page and "#t=" not in page
     assert c.post("/api/type", json={"text": "x"}).status_code in (404, 405)
+
+
+def test_pc_page_only_from_this_computer(tmp_path):
+    (tmp_path / "ca.crt").write_bytes(b"CA")
+    pc = {"setup_url": "http://192.168.0.2:8080/", "app_url": "https://pc.local:8443/#t=Qz7tokenX",
+          "app_ip_url": "https://192.168.0.2:8443/#t=Qz7tokenX", "mic_url": "https://pc.local:8443/mic#t=Qz7tokenX",
+          "mic_ip_url": "https://192.168.0.2:8443/mic#t=Qz7tokenX", "pc_url": "http://127.0.0.1:8080/pc",
+          "backend": "whisper.cpp"}
+    app = main.create_setup_app(tmp_path / "ca.crt", "https://pc.local:8443/", pc=pc)
+    page = TestClient(app).get("/pc").text            # TestClient'ın istemcisi "testclient": yerel sayılır
+    assert "<svg" in page and "{{" not in page and "whisper.cpp" in page
+    lan = TestClient(app, client=("192.168.0.50", 5000))
+    r = lan.get("/pc")
+    assert r.status_code == 403 and "Qz7tokenX" not in r.text
+    assert "Qz7tokenX" not in lan.get("/").text
+
+
+def test_type_sep_returns_chunk(typed):
+    r = client().post("/api/type", json={"text": "selam", "sep": True}, headers=H).json()
+    assert r["chunk"] and typed == ["selam "]
+
+
+def test_file_saved_and_path_typed(typed, tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "FILE_DIR", tmp_path)
+    c = client()
+    r = c.post("/api/file", content=b"%PDF", headers={**H, "x-name": "%C5%9Eart%20name%2F..%2Frapor%20v1.pdf"}).json()
+    assert r["file"].endswith("-rapor-v1.pdf") and (tmp_path / r["file"]).read_bytes() == b"%PDF"
+    assert typed == [f'"{tmp_path / r["file"]}" ']
+    assert c.post("/api/file", content=b"x").status_code == 401
+
+
+def test_safe_name():
+    assert main.safe_name("../../Şükrü notu.m4a") == "Sukru-notu.m4a"
+    assert main.safe_name("") == "dosya"

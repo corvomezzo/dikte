@@ -34,3 +34,7 @@ samples/
 
 # Claude Code yerel ayarları
 .claude/
+
+# Telefondan gelen dosyalar
+_gelen-foto/
+_gelen-dosya/

@@ -1,7 +1,7 @@
 [project]
 name = "dikte"
-version = "0.1.0"
-description = "Telefondan konuş, PC'de imlecin olduğu yere yazsın (yerel Whisper STT)"
+version = "1.0.0"
+description = "Telefonda konuş, Windows PC'de imlecin olduğu yere yazsın. Yerel Whisper, canlı mikrofon, fotoğraf ve dosya gönderme."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
@@ -10,6 +10,9 @@ dependencies = [
     "cryptography>=43",
     "qrcode>=8.0",
     "numpy>=1.26",
+    "websockets>=13",    # uvicorn WebSocket desteği (canlı mikrofon)
+    "pillow>=13.0.0",
+    "sounddevice>=0.5",
 ]
 
 [project.optional-dependencies]

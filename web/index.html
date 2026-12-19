@@ -7,110 +7,230 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Dikte">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#262624" media="(prefers-color-scheme: dark)">
+<script>
+  try {
+    const th = localStorage.getItem("theme");
+    if (th === "light" || th === "dark") document.documentElement.dataset.theme = th;
+  } catch (e) {}
+</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.svg">
+<link rel="icon" href="/icon.svg">
+<script src="/livemic.js"></script>
 <title>Dikte</title>
 <style>
+  /* Dikte ekranı: sıcak fildişi / koyu kömür. Tema: otomatik, açık, koyu (html[data-theme]). */
   :root {
-    --bg: #f4f4f1; --fg: #1b1b1a; --muted: #6d6d68; --card: #ffffff; --line: #e2e2dc;
-    --accent: #e0472e; --accent-fg: #fff; --ok: #2f8f5b; --busy: #c98a12;
+    --bg: #faf9f5; --fg: #1f1e1b; --muted: #8a867c; --card: #ffffff; --line: #e3dfd3; --soft: #f0eee6;
+    --accent: #d97757; --accent-fg: #fff; --ok: #3f9a62; --busy: #c98a12;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #121211; --fg: #ededea; --muted: #9a9a94; --card: #1d1d1b; --line: #2e2e2b;
-            --accent: #ff5a3c; --accent-fg: #fff; --ok: #4cc283; --busy: #e8b13a; }
+    :root:not([data-theme="light"]) { --bg: #262624; --fg: #f0eee6; --muted: #a09b8f; --card: #30302e; --line: #3d3d3a;
+                                      --soft: #1f1e1d; --ok: #5cc489; --busy: #e8b13a; }
   }
+  :root[data-theme="dark"] { --bg: #262624; --fg: #f0eee6; --muted: #a09b8f; --card: #30302e; --line: #3d3d3a;
+                             --soft: #1f1e1d; --ok: #5cc489; --busy: #e8b13a; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; height: 100%; overscroll-behavior: none; }
+  html { background: var(--bg); }
   body {
     background: var(--bg); color: var(--fg);
-    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     display: flex; flex-direction: column;
-    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px);
-    -webkit-user-select: none; user-select: none; overscroll-behavior: none;
+    /* alt boşluk: ana ekran çizgisinin payının bir kısmı kullanılır, kutu çizginin hemen üstünde durur */
+    padding: calc(env(safe-area-inset-top) + 6px) 0 calc(max(env(safe-area-inset-bottom) - 14px, 0px) + 8px + var(--kb, 0px));
+    -webkit-user-select: none; user-select: none;
   }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
-  #status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-  #dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  #dot.ok { background: var(--ok); } #dot.busy { background: var(--busy); } #dot.err { background: var(--accent); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #top { display: flex; align-items: center; gap: 10px; padding: 4px 16px 8px; }
+  h1 { font: 500 24px/1 ui-serif, Georgia, "Times New Roman", serif; margin: 0; letter-spacing: -.01em; }
+  #status { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+  #statusText { overflow: hidden; text-overflow: ellipsis; }
+  #dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--muted); }
+  #dot.ok { background: var(--ok); } #dot.busy { background: var(--busy); } #dot.err, #dot.rec { background: var(--accent); }
+  .hbtn { display: flex; gap: 8px; }
+  .ic { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); padding: 0;
+        display: grid; place-items: center; font-size: 15px; color: var(--muted); text-decoration: none; }
+  .ic.orb { border: 0; background: radial-gradient(circle at 35% 35%, #8fd8ff, #2463d6 60%, #0b2545); }
+  .ic:disabled { opacity: .35; }
+  /* Canlı mikrofon: sağ üstte altın düğme; açılınca ikon ekranın ortasına uçar, yerini rezonans küresi alır */
+  .ic.lm { width: 40px; height: 40px; color: #c9892c; border-color: #c9892c80; }
+  .ic.lm svg { width: 21px; height: 21px; fill: currentColor; }
+  .ic.lm.on { background: #c9892c; color: #fff; border-color: #c9892c; }
+  #lm { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+        background: radial-gradient(ellipse at 50% 42%, #1d1914 0%, #0a0a0b 72%); opacity: 0; transition: opacity .35s ease; }
+  #lm.show { opacity: 1; }
+  #lm[hidden], #lm [hidden] { display: none; }   /* display:flex hidden'ı ezmesin: kapalı perde dokunuşları yutuyordu */
+  #lmOrb, #lmFallback { width: min(86vw, 56vh); aspect-ratio: 1; }
+  #lmOrb { transform: scale(.15); opacity: 0; transition: transform .7s cubic-bezier(.2,.9,.25,1.12), opacity .45s ease .12s; }
+  #lm.show #lmOrb, #lm.show #lmFallback { transform: scale(1); opacity: 1; }
+  #lmFallback { border-radius: 50%; transform: scale(calc(.15 + var(--lv, 0) * .12)); opacity: 0; transition: transform 90ms linear, opacity .45s;
+        background: radial-gradient(circle at 36% 32%, #fff1c9, #d9a24a 38%, #7a5420 70%, #1d1408 100%); box-shadow: 0 0 80px #c9892c55; }
+  #lm.show #lmFallback { transform: scale(calc(.82 + var(--lv, 0) * .18)); }
+  #lmState { color: #e8dcc4; font: 15px/1.4 system-ui; letter-spacing: .02em; min-height: 1.4em; text-align: center; padding: 0 24px; }
+  #lmState.err { color: #ff8a6a; }
+  #lmBars { position: absolute; left: 0; bottom: calc(max(env(safe-area-inset-bottom) - 14px, 0px) + 4px);   /* altta çentik boşluğu bırakma */ width: 100%; height: 96px; }
+  #lmClose { position: absolute; top: calc(env(safe-area-inset-top) + 6px); right: 16px; width: 40px; height: 40px;
+        background: #ffffff12; border-color: #ffffff26; color: #e8dcc4; font-size: 17px; }
+  .lmFly { position: fixed; z-index: 51; fill: #c9892c; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { #lmOrb, #lmFallback { transition: opacity .2s; } }
 
-  #log { flex: 1; overflow-y: auto; margin: 14px 0; display: flex; flex-direction: column-reverse; gap: 8px;
+  /* Üst yarı: geçmiş (dokununca bir şey gitmez, yalnız düğmeler). Alt yarı (#stage): şimdiki iş: canlı metin, ekler, ses dalgası. */
+  #log { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px 18px 12px; display: flex; flex-direction: column-reverse; gap: 18px;
          -webkit-user-select: text; user-select: text; }
-  .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-  .item small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
-  .item.err { border-color: var(--accent); }
+  .item { font: 16.5px/1.5 ui-serif, Georgia, serif; overflow-wrap: anywhere; }
+  .item small { display: block; font: 12px/1.35 -apple-system, system-ui, sans-serif; color: var(--muted); margin-top: 6px; }
+  .item.err { color: var(--accent); }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .acts button { font: 12.5px/1 system-ui; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  .acts button:disabled { opacity: .5; }
+  .acts button.done { color: var(--ok); border-color: var(--ok); }
+  .item.sent small { color: var(--ok); }
+  .item .pics { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .item .pics img, .item .pics video { width: 110px; height: 110px; object-fit: cover; border-radius: 12px; display: block; background: #000; }
+  .item .pics video { width: 160px; }
+  .item .pics img.big { width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+  .item .fchip { display: inline-flex; align-items: center; gap: 6px; font: 13px system-ui; padding: 6px 10px; border-radius: 10px;
+                 background: var(--soft); margin: 0 6px 4px 0; max-width: 100%; }
   .empty { color: var(--muted); text-align: center; margin: auto 0; font-size: 15px; }
-
-  #modes { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-           padding: 3px; gap: 3px; margin-bottom: 10px; }
-  #modes button { flex: 1; height: 38px; border: 0; border-radius: 9px; background: transparent;
-                  color: var(--muted); font-size: 15px; font-weight: 600; }
-  #modes button[aria-checked="true"] { background: var(--fg); color: var(--bg); }
-  #modes button:disabled { opacity: .35; }
+  #stage { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px;
+           padding: 10px 12px 8px; border-top: 1px solid var(--line); }
+  #stage .hintS { margin: auto; color: var(--muted); font-size: 13.5px; text-align: center; }
+  #stage:has(.live, #att:not(:empty)) .hintS, #stage.rec .hintS { display: none; }
+  .live { background: var(--soft); border-radius: 18px; padding: 10px 14px; font: 17px/1.5 ui-serif, Georgia, serif;
+          overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+  .live small { display: block; font: 11px/1.3 system-ui; color: var(--muted); margin-bottom: 4px; letter-spacing: .04em; text-transform: uppercase; }
+  .live .cur { display: inline-block; width: 2px; height: 1.05em; background: var(--accent); vertical-align: -3px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
   .raw { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 14px; }
-  .raw button { margin-top: 6px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
-                background: transparent; color: var(--fg); font-size: 13px; }
-  #meter { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; margin-bottom: 14px; }
-  #meter > div { height: 100%; width: 0; background: var(--accent); transition: width 60ms linear; }
+  .raw button { margin-top: 6px; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+                background: transparent; font-size: 13px; }
 
-  #mic {
-    width: 100%; height: 132px; border: 0; border-radius: 24px; font-size: 19px; font-weight: 600;
-    background: var(--card); color: var(--fg); border: 2px solid var(--line); touch-action: none;
-    transition: transform 80ms ease, background 120ms ease;
-  }
-  #mic.rec { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); transform: scale(0.98); }
-  #mic.busy { opacity: .6; }
-  #hint { text-align: center; color: var(--muted); font-size: 12px; margin: 8px 0 12px; }
+  #pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+  .pill { font-size: 12.5px; padding: 5px 11px; border-radius: 14px; background: var(--card); border: 1px solid var(--line);
+          color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .pill input { display: none; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--muted); box-sizing: border-box; }
+  .pill:has(input:checked) { border-color: var(--accent); color: var(--accent); }
+  .pill:has(input:checked)::before { background: var(--accent); border-color: var(--accent); }
 
-  .row { display: flex; gap: 8px; }
-  .row button, .row input {
-    flex: 1; height: 46px; border-radius: 12px; border: 1px solid var(--line);
-    background: var(--card); color: var(--fg); font-size: 15px; min-width: 0;
-  }
-  .row input { flex: 3; padding: 0 12px; -webkit-user-select: text; user-select: text; }
-  .row + .row, .hint-small + .row { margin-top: 8px; }
-  .hint-small { text-align: right; color: var(--muted); font-size: 11px; margin-top: 4px; }
-  #undo.armed { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-  label.toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  #composer { flex: none; margin: 0 10px; background: var(--card); border: 1px solid var(--line); border-radius: 26px;
+              padding: 10px 10px 10px 14px; box-shadow: 0 4px 18px -8px rgba(60,40,10,.18); }
+  #att { display: flex; gap: 10px; overflow-x: auto; padding: 8px 4px 2px; flex: none; }
+  #att:empty { display: none; }
+  .att { position: relative; flex: none; height: 92px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); display: flex; align-items: center; }
+  .att img, .att video { width: 92px; height: 92px; object-fit: cover; border-radius: 14px; display: block; }
+  .att span { font-size: 13px; padding: 0 14px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .att .play { position: static; width: 38px; height: 38px; margin-left: 12px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; flex: none; }
+  .att button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0;
+                background: var(--fg); color: var(--bg); font-size: 13px; line-height: 1; }
+  #manual { display: block; width: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--fg);
+            font: 16.5px/1.4 -apple-system, system-ui, sans-serif; padding: 4px 0 12px; min-height: 4.1em; max-height: 9em;
+            -webkit-user-select: text; user-select: text; }
+  #manual::placeholder { color: var(--muted); }
+  #recRow { display: none; align-items: center; gap: 10px; min-height: 4.1em; padding: 4px 0 12px; color: var(--muted); font-size: 15px; }
+  #recRow i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: blink 1.2s steps(2) infinite; }
+  #recTime { font: 15px ui-monospace, Menlo, monospace; color: var(--fg); }
+  /* ses dalgası kutunun dışında, hemen üstünde: tam genişlik */
+  #wave { display: none; width: 100%; height: 64px; flex: none; }
+  #stage.rec #wave { display: block; }
+  #composer.rec #manual { display: none; }
+  #composer.rec #recRow { display: flex; }
+  #recCancel { margin-left: auto; font: 14px system-ui; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); }
+  .crow { display: flex; align-items: center; gap: 8px; }
+  .sp { flex: 1; }
+  .plus { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 1px solid var(--line); background: transparent;
+          display: grid; place-items: center; font-size: 21px; color: var(--muted); padding: 0; line-height: 1; }
+  .plus.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  #modes { display: flex; background: var(--soft); border-radius: 17px; padding: 2px; }
+  #modes button { border: 0; background: transparent; font-size: 12.5px; padding: 6px 10px; border-radius: 15px; color: var(--muted); font-weight: 500; }
+  #modes button[aria-checked="true"] { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  #modes button:disabled { opacity: .35; }
+  .undo { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 0; }
+  #undo.armed { background: var(--accent); color: var(--accent-fg); }
+  #act { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; padding: 0; background: var(--accent);
+         display: grid; place-items: center; touch-action: none; transition: transform 80ms ease; }
+  #act:active { transform: scale(.94); }
+  #act svg { width: 18px; height: 18px; fill: #fff; }
+  #act .i-send, #act .i-stop { display: none; }
+  #act.stop .i-mic { display: none; }
+  #sendBtn { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; padding: 0; background: var(--fg);
+             display: grid; place-items: center; margin-right: 6px; }
+  #sendBtn[hidden] { display: none; } #sendBtn svg { width: 18px; height: 18px; fill: var(--bg); }
+  #sendBtn:active { transform: scale(.94); } #sendBtn.busy { opacity: .6; }
+  #act.stop { background: var(--fg); } #act.stop .i-stop { display: block; width: 13px; height: 13px; border-radius: 3px; background: var(--bg); }
+  #act.busy { opacity: .6; }
+  #sheet { position: fixed; left: 10px; right: 10px; z-index: 8; background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+           padding: 6px; box-shadow: 0 14px 40px -12px rgba(0,0,0,.35); bottom: calc(var(--sheet-b, 140px)); }
+  #sheet[hidden] { display: none; }
+  #sheet button { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px 14px; border: 0; border-radius: 14px;
+                  background: transparent; font-size: 15px; text-align: left; }
+  #sheet button:active { background: var(--soft); }
 </style>
 </head>
 <body>
-<header>
+<header id="top">
   <h1>Dikte</h1>
   <div id="status"><span id="dot"></span><span id="statusText">bağlanıyor…</span></div>
+  <div class="hbtn">
+    <button id="themeBtn" class="ic" type="button" aria-label="Tema">◐</button>
+    <button id="lmBtn" class="ic lm" type="button" aria-label="Canlı mikrofon" aria-pressed="false" title="Canlı mikrofon: telefon PC'nin mikrofonu olur"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg></button>
+  </div>
 </header>
-
-<div id="log"><div class="empty" id="empty">Butona dokun ve konuş.<br>Metin PC'de imlecin olduğu yere yazılır.</div></div>
-
-<div id="modes" role="radiogroup" aria-label="Düzenleme">
-  <button data-mode="raw" role="radio">Ham</button>
-  <button data-mode="clean" role="radio">Temizle</button>
-  <button data-mode="short" role="radio">Kısalt</button>
-</div>
-<div id="meter"><div></div></div>
-<button id="mic">Konuşmak için dokun</button>
-<div id="hint">Dokun: başlat / bitir · Basılı tut: bırakınca gönder</div>
-
-<div class="row">
-  <button data-key="space">Boşluk</button>
-  <button data-key="enter">Enter ⏎</button>
-  <button data-key="backspace">Sil ⌫</button>
-  <button id="undo">Geri al ↶</button>
-</div>
-<div id="undoHint" class="hint-small">Geri al: dokun = son dikte · basılı tut = tümü</div>
-<div class="row">
-  <input id="manual" placeholder="Elle yaz / klavye diktesi" autocomplete="off" enterkeyhint="send">
-  <button id="send">Gönder</button>
-</div>
-<div class="row" style="justify-content:flex-end;margin-top:10px">
-  <label class="toggle"><input type="checkbox" id="injectToggle" checked> PC'ye yaz</label>
+<div id="lm" hidden role="dialog" aria-label="Canlı mikrofon">
+  <canvas id="lmOrb"></canvas>
+  <div id="lmFallback" hidden></div>
+  <div id="lmState" role="status" aria-live="polite"></div>
+  <canvas id="lmBars" aria-hidden="true"></canvas>
+  <button id="lmClose" class="ic" type="button" aria-label="Canlı mikrofonu kapat">✕</button>
 </div>
 
+<div id="log"><div class="empty" id="empty">Mikrofona dokun ve konuş.<br>Metin PC'de imlecin olduğu yere yazılır.</div></div>
+
+<div id="sheet" hidden>
+  <button type="button" data-pick="pickGallery">🖼️ Galeriden seç</button>
+  <button type="button" data-pick="pickCamera">📷 Fotoğraf çek</button>
+  <button type="button" data-pick="pickFiles">📎 Dosya seç (sesli not dahil)</button>
+  <button type="button" data-pick="clip">📋 Panodakini ekle</button>
+</div>
+<input id="pickGallery" type="file" accept="image/*,video/*" multiple hidden>
+<input id="pickCamera" type="file" accept="image/*" capture="environment" hidden>
+<input id="pickFiles" type="file" multiple hidden>
+<div id="stage">
+  <div class="hintS">Ekler, canlı metin ve ses dalgası burada görünür</div>
+  <div id="att"></div>
+  <canvas id="wave"></canvas>
+</div>
+<div id="pills">
+  <label class="pill" title="Dikte bitince metni PC'de imlece yazar; kapalıyken metin kutuya gelir"><input type="checkbox" id="injectToggle" checked>PC'ye yaz</label>
+  <label class="pill" title="Yazdıktan sonra PC'de Enter'a basar"><input type="checkbox" id="autoSendToggle">Otomatik gönder</label>
+  <label class="pill" title="Açıkken dikte PC'ye ses dosyası olarak gider; yazısı ekranda kalır, tek tuşla metin olarak da gönderilir"><input type="checkbox" id="voiceToggle">Ses olarak</label>
+</div>
+<div id="composer">
+  <textarea id="manual" rows="2" placeholder="Yaz ya da konuş…" autocomplete="off" enterkeyhint="send"></textarea>
+  <div id="recRow"><i></i><span>Dinliyorum</span><span id="recTime">0:00</span><button id="recCancel" type="button">İptal</button></div>
+  <div class="crow">
+    <button id="plusBtn" class="plus" type="button" aria-label="Ekle">+</button>
+    <div id="modes" role="radiogroup" aria-label="Düzenleme">
+      <button type="button" data-mode="raw" role="radio">Ham</button>
+      <button type="button" data-mode="clean" role="radio">Temizle</button>
+      <button type="button" data-mode="short" role="radio">Kısalt</button>
+    </div>
+    <span class="sp"></span>
+    <button id="undo" class="undo" type="button" aria-label="Geri al" title="Geri al: dokun = son · basılı tut = tümü">↶</button>
+    <button id="sendBtn" type="button" aria-label="Gönder" hidden><svg viewBox="0 0 24 24"><path d="M12 4l7 7-1.4 1.4L13 7.8V20h-2V7.8l-4.6 4.6L5 11z"/></svg></button>
+    <button id="act" type="button" aria-label="Konuş">
+      <svg class="i-mic" viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>
+      <i class="i-stop"></i>
+    </button>
+  </div>
+</div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const mic = $("mic"), dot = $("dot"), statusText = $("statusText"), logEl = $("log");
-  const meterBar = document.querySelector("#meter > div");
+  const dot = $("dot"), statusText = $("statusText"), logEl = $("log");
 
   // Token URL hash'inde gelir (#t=...). Ana ekrana eklerken hash URL'de kalmalı:
   // iOS'ta ana ekran uygulamasının depolaması Safari'den ayrıdır.
@@ -141,6 +261,275 @@
     logEl.prepend(d);
   }
 
+  // Otomatik gönder anahtarı (Gönder + Enter): açıkken her gönderim ?enter=1 taşır
+  const autoSend = $("autoSendToggle");
+  autoSend.checked = store.get("autoSend") === "1";
+  autoSend.addEventListener("change", () => store.set("autoSend", autoSend.checked ? "1" : "0"));
+
+  // --- Tema: otomatik → açık → koyu (sağ üstteki düğme) ---
+  const themeBtn = $("themeBtn");
+  const isDark = () => document.documentElement.dataset.theme === "dark" ||
+    (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  function themeMeta() {
+    const c = isDark() ? "#262624" : "#faf9f5";
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", c));
+  }
+  function setTheme(t) {
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    else { delete document.documentElement.dataset.theme; t = "auto"; }
+    store.set("theme", t);
+    themeBtn.textContent = { auto: "◐", light: "☀", dark: "☾" }[t];
+    themeBtn.title = { auto: "Tema: telefonu izler", light: "Tema: açık", dark: "Tema: koyu" }[t];
+    themeMeta();
+  }
+  themeBtn.addEventListener("click", () => {
+    const t = store.get("theme") || "auto";
+    setTheme(t === "auto" ? "light" : t === "light" ? "dark" : "auto");
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", themeMeta);
+  setTheme(store.get("theme") || "auto");
+
+  // --- Ekler: galeri (çoklu), kamera, dosya (sesli not dahil), pano. Kutuda bekler, gönderilince sırayla PC'ye:
+  //     resim → odaktaki pencereye resim olarak yapıştırılır, ses → yazıya çevrilip yazılır (seçili mod uygulanır),
+  //     diğer dosya → PC'de _gelen-dosya/ altına kaydedilir, tam yolu yazılır. Enter yalnız en sonda bir kez. ---
+  const attEl = $("att"), box = $("manual"), act = $("act"), plusBtn = $("plusBtn"), sheet = $("sheet");
+  const atts = [];
+  const AUDIO_EXT = /\.(m4a|mp3|wav|aac|ogg|oga|opus|caf|amr|flac|3gp|webm)$/i;
+  const kindOf = (f) => f.type.startsWith("image/") && !/gif|svg/.test(f.type) ? "image"
+    : f.type.startsWith("audio/") || AUDIO_EXT.test(f.name || "") ? "audio" : "file";
+  async function shrink(file) {
+    // Uzun kenar 2000 px JPEG: yükleme ve yapıştırma hızlı olsun (HEIC de JPEG'e döner)
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      return await new Promise((res) => c.toBlob(res, "image/jpeg", 0.88)) || file;
+    } catch { return file; }       // çözülemezse ham dosya, sunucu küçültür
+  }
+  async function addFiles(list) {
+    for (const f of list) {
+      const kind = kindOf(f);
+      const blob = kind === "image" ? await shrink(f) : f;
+      atts.push({ kind, blob, name: f.name || (kind === "image" ? "resim.jpg" : "dosya"),
+                  url: kind === "image" || f.type.startsWith("video/") ? URL.createObjectURL(blob) : "" });
+    }
+    drawAtts();
+  }
+  const isVid = (a) => a.kind === "file" && !!a.url;
+  function thumb(a) {
+    const el = document.createElement(isVid(a) ? "video" : "img");
+    el.src = isVid(a) ? a.url + "#t=0.1" : a.url;   // #t=0.1: iOS videonun ilk karesini gösterir
+    if (isVid(a)) { el.muted = el.playsInline = true; el.preload = "metadata"; }
+    return el;
+  }
+  function drawAtts() {
+    attEl.textContent = "";
+    atts.forEach((a, i) => {
+      const d = document.createElement("div"); d.className = "att";
+      if (a.url) d.appendChild(thumb(a));
+      else {
+        if (a.kind === "audio") d.appendChild(playBtn(a.blob, "play"));
+        const sp = document.createElement("span"); sp.textContent = (a.kind === "audio" ? "" : a.blob.type.startsWith("video/") ? "🎬 " : "📄 ") + a.name; d.appendChild(sp);
+      }
+      const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Kaldır");
+      x.addEventListener("click", () => { atts.splice(i, 1); if (a.url) URL.revokeObjectURL(a.url); drawAtts(); });
+      d.appendChild(x); attEl.appendChild(d);
+    });
+    actState();
+  }
+  // Ses önizleme: tek çalar, düğme ▶ / ❚❚
+  let player = null, playerBtn = null;
+  function playBtn(blob, cls) {
+    const b = document.createElement("button"); b.type = "button"; b.className = cls || ""; b.textContent = cls === "play" ? "▶" : "▶ Dinle";
+    b.addEventListener("click", () => {
+      const idle = cls === "play" ? "▶" : "▶ Dinle";
+      if (player && playerBtn === b) { player.pause(); player = null; b.textContent = idle; return; }
+      if (player) { player.pause(); playerBtn.textContent = playerBtn.className === "play" ? "▶" : "▶ Dinle"; }
+      player = new Audio(URL.createObjectURL(blob)); playerBtn = b; b.textContent = cls === "play" ? "❚❚" : "❚❚ Durdur";
+      player.onended = () => { b.textContent = idle; player = null; };
+      player.play().catch(() => { b.textContent = idle; player = null; });
+    });
+    return b;
+  }
+  function takeAtts() { const out = atts.splice(0); drawAtts(); return out; }
+
+  // + menüsü
+  const closeSheet = () => { sheet.hidden = true; plusBtn.classList.remove("on"); plusBtn.textContent = "+"; };
+  plusBtn.addEventListener("click", () => {
+    if (!sheet.hidden) return closeSheet();
+    sheet.style.setProperty("--sheet-b", (innerHeight - $("composer").getBoundingClientRect().top + 8) + "px");
+    sheet.hidden = false; plusBtn.classList.add("on"); plusBtn.textContent = "×";
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!sheet.hidden && !sheet.contains(e.target) && e.target !== plusBtn) closeSheet();
+  });
+  sheet.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
+    closeSheet();
+    if (b.dataset.pick === "clip") return pasteFromClipboard();
+    const inp = $(b.dataset.pick); inp.value = ""; inp.click();
+  }));
+  for (const id of ["pickGallery", "pickCamera", "pickFiles"])
+    $(id).addEventListener("change", (e) => addFiles([...e.target.files]));
+  // Sürükle bırak: iOS ekran görüntüsü küçük resmi ya da başka uygulamadan dosya/metin sayfaya bırakılır
+  document.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+  document.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    const files = [...(e.dataTransfer?.files || [])];
+    const t = e.dataTransfer?.getData("text/plain");
+    if (!files.length && t) insertText(t);
+    if (files.length) await addFiles(files);
+    if (files.length || t) sendIfAuto();
+  });
+
+  // Pano: her tür (resim, dosya, metin). Kutuya yapıştırınca da aynı: resim/dosya eke, metin kutuya.
+  function insertText(t) {
+    const a = box.selectionStart ?? box.value.length, b = box.selectionEnd ?? a;
+    box.value = box.value.slice(0, a) + t + box.value.slice(b);
+    box.selectionStart = box.selectionEnd = a + t.length;
+    autosize(); actState();
+  }
+  // Otomatik gönder açıkken yapıştırılan her şey (metin, resim, dosya) beklemeden PC'ye gider
+  const sendIfAuto = () => { if (autoSend.checked) sendComposer(); };
+  box.addEventListener("paste", async (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (!files.length) { setTimeout(sendIfAuto, 0); return; }   // düz metin: tarayıcı yapıştırır, sonra gider
+    e.preventDefault();
+    const t = e.clipboardData.getData("text/plain");
+    if (t && !/^(file|blob):/.test(t)) insertText(t);
+    await addFiles(files);
+    sendIfAuto();
+  });
+  async function pasteFromClipboard() {
+    try {
+      if (navigator.clipboard.read) {
+        const files = []; let text = "";
+        for (const it of await navigator.clipboard.read()) {
+          const img = it.types.find(t => t.startsWith("image/"));
+          if (img) { const b = await it.getType(img); files.push(new File([b], "pano." + (img.split("/")[1] || "png"), { type: img })); continue; }
+          const tt = it.types.find(t => t === "text/plain") || it.types.find(t => t.startsWith("text/"));
+          if (tt) text += await (await it.getType(tt)).text();
+          else if (it.types[0]) { const b = await it.getType(it.types[0]); files.push(new File([b], "pano", { type: it.types[0] })); }
+        }
+        if (files.length) await addFiles(files);
+        if (text) insertText(text);
+        if (!files.length && !text) addLog("Pano boş", "", true);
+      } else insertText(await navigator.clipboard.readText());
+      sendIfAuto();
+    } catch {
+      box.focus();
+      addLog("Pano okunamadı: kutuya basılı tutup Yapıştır de.", "", true);
+    }
+  }
+
+  // Kutu: yazdıkça büyür; doluysa mikrofon düğmesi gönder okuna döner
+  function autosize() { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight, 140) + "px"; }
+  const hasContent = () => !!box.value.trim() || atts.length > 0;
+  function actState() {
+    act.classList.toggle("stop", recording);
+    $("sendBtn").hidden = recording || !hasContent();
+    act.setAttribute("aria-label", recording ? "Bitir" : hasContent() ? "Gönder" : "Konuş");
+  }
+  box.addEventListener("input", () => { autosize(); actState(); });
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendComposer(); }
+  });
+
+  // Gönderim kuyruğu: işler sırayla, Enter yalnız sonuncusunda (anahtar o anki konumuyla okunur)
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  async function runOps(ops) {
+    for (let i = 0; i < ops.length; i++) {
+      await ops[i](i === ops.length - 1 && autoSend.checked);
+      if (i < ops.length - 1) await sleep(400);    // ardışık yapıştırmalar birbirine binmesin
+    }
+  }
+  const typeText = (text, enter, sep) => api("/api/type", { method: "POST", headers: { "content-type": "application/json" },
+                                                            body: JSON.stringify({ text, enter, sep }) });
+  // Kaydı ses dosyası olarak PC'ye yollar: _gelen-dosya/ altına kaydedilir, tam yolu imlece yazılır
+  async function sendAudio(audio, enter) {
+    const ext = /webm/.test(audio.type) ? "webm" : /ogg/.test(audio.type) ? "ogg" : "m4a";
+    const name = "dikte." + ext;   // sunucu başına tarih-saat ekler: 261210-183459-dikte.m4a (YYAAGG-SSDDss)
+    return api("/api/file" + (enter ? "?enter=1" : ""), { method: "POST", body: audio,
+               headers: { "content-type": audio.type || "audio/mp4", "x-name": encodeURIComponent(name) } });
+  }
+  const voiceToggle = $("voiceToggle");
+  voiceToggle.checked = store.get("voice") === "1";
+  voiceToggle.addEventListener("change", () => store.set("voice", voiceToggle.checked ? "1" : "0"));
+  function attOp(a) {
+    if (a.kind === "image") return async (enter) => {
+      await api("/api/photo" + (enter ? "?enter=1" : ""), { method: "POST", headers: { "Content-Type": a.blob.type || "image/jpeg" }, body: a.blob });
+    };
+    if (a.kind === "audio") return async (enter) => {
+      const r = await api(`/api/transcribe?inject=0&mode=${mode}`, { method: "POST", body: a.blob,
+                          headers: { "content-type": a.blob.type || "application/octet-stream" } });
+      if (r.text) { const t = await typeText(r.text, enter, true); Object.assign(r, { typed: true, chunk: t.chunk }); }
+      r.text ? addResult(r, "🎙 " + a.name, a.blob) : addLog("(sesli notta konuşma yok)", a.name);
+    };
+    return async (enter) => {
+      await api("/api/file" + (enter ? "?enter=1" : ""), { method: "POST", body: a.blob,
+                headers: { "content-type": a.blob.type || "application/octet-stream", "x-name": encodeURIComponent(a.name) } });
+    };
+  }
+  function logSent(list, text, extra) {
+    $("empty")?.remove();
+    const d = document.createElement("div"); d.className = "item sent";
+    const imgs = list.filter(a => a.kind === "image"), vids = list.filter(isVid);
+    if (imgs.length || vids.length) {
+      const g = document.createElement("div"); g.className = "pics";
+      for (const a of [...imgs, ...vids]) {
+        const el = thumb(a);
+        if (isVid(a)) el.controls = true;   // gönderilen video kartta oynatılabilir
+        else el.addEventListener("click", () => el.classList.toggle("big"));   // dokun: büyüt / küçült
+        g.appendChild(el);
+      }
+      d.appendChild(g);
+    }
+    for (const a of list.filter(a => a.kind === "file" && !a.url)) {
+      const c = document.createElement("span"); c.className = "fchip"; c.textContent = "📄 " + a.name; d.appendChild(c);
+    }
+    if (text) d.appendChild(document.createTextNode(text));
+    const parts = [];
+    if (imgs.length) parts.push(imgs.length + " görsel");
+    if (vids.length) parts.push(vids.length + " video");
+    const nf = list.filter(a => a.kind === "file" && !a.url).length; if (nf) parts.push(nf + " dosya");
+    const s = document.createElement("small"); s.textContent = "✓ PC'ye gönderildi" + (parts.length ? " · " + parts.join(" · ") : "") + (extra || "");
+    d.appendChild(s);
+    const acts = document.createElement("div"); acts.className = "acts";
+    const again = document.createElement("button"); again.type = "button"; again.textContent = "Tekrar gönder";
+    again.addEventListener("click", async () => {
+      again.disabled = true;
+      const ops = list.map(attOp);
+      if (text) ops.push((enter) => typeText(text, enter, false));
+      try { await runOps(ops); again.textContent = "Gönderildi ✓"; again.classList.add("done"); }
+      catch (err) { addLog("Gönderilemedi: " + err.message, "", true); }
+      finally { setTimeout(() => { again.disabled = false; again.textContent = "Tekrar gönder"; again.classList.remove("done"); }, 1500); }
+    });
+    acts.appendChild(again); d.appendChild(acts);
+    logEl.prepend(d);
+  }
+  let sendingBox = false;
+  async function sendComposer() {
+    if (sendingBox || !hasContent()) return;
+    sendingBox = true; $("sendBtn").classList.add("busy");
+    const list = takeAtts(), text = box.value;
+    box.value = ""; autosize(); actState();
+    const ops = list.map(attOp);
+    if (text.trim()) ops.push((enter) => typeText(text, enter));
+    try {
+      setStatus("busy", "gönderiliyor…");
+      await runOps(ops);
+      const shown = list.filter(a => a.kind !== "audio");
+      if (shown.length || text.trim()) logSent(shown, text.trim(), autoSend.checked ? " · Enter" : "");
+      setStatus("ok", "hazır");
+    } catch (e) {
+      addLog("Gönderilemedi: " + e.message, "", true); setStatus("err", "hata");
+      if (text && !box.value) { box.value = text; autosize(); }
+    } finally {
+      sendingBox = false; $("sendBtn").classList.remove("busy"); actState();
+    }
+  }
+
   // --- Düzenleme modu (Ham / Temizle / Kısalt) ---
   let mode = store.get("mode") || "raw";
   const modeBtns = document.querySelectorAll("#modes [data-mode]");
@@ -151,6 +540,8 @@
   modeBtns.forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
   setMode(mode);
 
+  let discardRec = false;   // iptal edilen kayıt gönderilmez
+
   async function ping() {
     if (!token) { setStatus("err", "token yok — QR kodu tekrar okutun"); return; }
     try {
@@ -159,19 +550,45 @@
       modeBtns.forEach(b => { if (b.dataset.mode !== "raw") b.disabled = !refineOn; });
       if (!refineOn && mode !== "raw") setMode("raw");
       setStatus("ok", "hazır" + (refineOn ? " · " + r.refine_model : ""));
-      if (r.refine_error && !ping.warned && (ping.warned = true)) addLog("Düzenleme kapalı: " + r.refine_error, ".env dosyasına GEMINI_API_KEY yazıp sunucuyu yeniden başlatın", true);
+      if (r.refine_error && !ping.warned && (ping.warned = true)) addLog("Temizle / Kısalt kapalı (isteğe bağlı)", "Açmak için ücretsiz Gemini anahtarını .env dosyasına yazıp sunucuyu yeniden başlat (README'de anlatılıyor). Ham dikte her zaman çalışır.", false);
     } catch (e) { setStatus("err", "bağlantı yok: " + e.message); }
   }
 
-  function addResult(r) {
+  function addResult(r, label, audio) {
     $("empty")?.remove();
     const d = document.createElement("div");
     d.className = "item";
-    d.textContent = r.text;
+    d.textContent = r.text || "(yazı çıkmadı, ses kayıtlı)";
+    if (label) { const l = document.createElement("small"); l.textContent = label; l.style.marginTop = "0"; d.prepend(l); }
     const meta = [`${r.audio_s} sn ses`, `STT ${r.stt_s} sn`];
     if (r.refine_s != null) meta.push(`${r.mode === "short" ? "kısaltma" : "temizlik"} ${r.refine_s} sn`);
-    if (r.typed) meta.push("yazıldı");
+    if (r.voiceSent) meta.push("ses dosyası gönderildi" + (r.enter ? " + Enter" : ""));
+    else if (r.typed) meta.push("yazıldı" + (r.enter ? " + Enter" : ""));
+    else if (r.boxed) meta.push("kutuya eklendi");
     const s = document.createElement("small"); s.textContent = meta.join(" · "); d.appendChild(s);
+    // Karta dokun = metni odaktaki PC penceresine yaz ("PC'ye yaz" kapalıyken dikte edip sonra göndermek için)
+    const acts = document.createElement("div"); acts.className = "acts";
+    const again = document.createElement("button"); again.type = "button"; again.textContent = "Metni PC'ye yaz";
+    again.addEventListener("click", async () => {
+      again.disabled = true;
+      try { await typeText(r.text, autoSend.checked, true); again.textContent = "Yazıldı ✓"; again.classList.add("done"); }
+      catch (err) { addLog("Gönderilemedi: " + err.message, "", true); }
+      finally { setTimeout(() => { again.disabled = false; }, 800); }
+    });
+    acts.appendChild(again);
+    if (audio) {
+      acts.appendChild(playBtn(audio));
+      const sendA = document.createElement("button"); sendA.type = "button"; sendA.textContent = "Sesi PC'ye gönder";
+      sendA.addEventListener("click", async () => {
+        sendA.disabled = true;
+        try {
+          await sendAudio(audio, autoSend.checked);
+          sendA.textContent = "Ses gönderildi ✓"; sendA.classList.add("done");
+        } catch (err) { addLog("Ses gönderilemedi: " + err.message, "", true); sendA.disabled = false; }
+      });
+      acts.appendChild(sendA);
+    }
+    d.appendChild(acts);
     if (r.refine_error) {
       const e = document.createElement("small"); e.textContent = "Düzenlenemedi, ham yazıldı: " + r.refine_error;
       e.style.color = "var(--accent)"; d.appendChild(e);
@@ -196,8 +613,8 @@
   }
 
   // --- Kayıt ---
-  let stream = null, recorder = null, chunks = [], recording = false, busy = 0;
-  let audioCtx = null, analyser = null, meterRaf = 0, wakeLock = null;
+  let stream = null, recorder = null, chunks = [], recording = false, busy = 0, recTarget = "pc";
+  let audioCtx = null, analyser = null, meterRaf = 0, wakeLock = null, micLevel = 0;
 
   function pickMime() {
     for (const m of ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]) {
@@ -215,36 +632,280 @@
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
       analyser = audioCtx.createAnalyser(); analyser.fftSize = 512;
       audioCtx.createMediaStreamSource(stream).connect(analyser);
+      // Safari analizörü çıkışa bağlı değilse çalıştırmıyor: sessiz bir kazançla hoparlöre bağla (yoksa dalga görünmüyor)
+      const mute = audioCtx.createGain(); mute.gain.value = 0; analyser.connect(mute); mute.connect(audioCtx.destination);
     } catch { analyser = null; }
     return stream;
   }
 
+  // --- Canlı mikrofon: telefonun sesi PC'de mikrofon olur (web/livemic.js, sunucu mic.py). Ayrı uygulaması: /mic
+  // Sağ üstteki altın düğme: ikon ortaya uçar, rezonans küresi (Platin × Altın) sesle titreşir, altta frekans çubukları.
+  // Dikte ile aynı mikrofon akışını kullanır (iOS'ta ikinci getUserMedia ilkini susturur). Ekran kilitlenirse iOS sesi keser.
+  const lmBtn = $("lmBtn"), lmEl = $("lm"), lmStateEl = $("lmState"), lmOrbCv = $("lmOrb"), lmBarsCv = $("lmBars");
+  let lmOn = false, lmStop = null, lmLock = null, lmRaf = 0, lmEng = null, lmSfx = null, lmSrc = null, lmAn = null, lmMute = null;
+  const lmClamp = (x) => Math.min(1, Math.max(0, x));
+  const lmLmap = (f, f0, f1, a, b) => a + (b - a) * lmClamp(Math.log(f / f0) / Math.log(f1 / f0));
+  function lmScript(src) {
+    return new Promise((ok, no) => {
+      if (document.querySelector(`script[src="${src}"]`)) return ok();
+      const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => no(new Error(src)); document.head.append(el);
+    });
+  }
+  // Açılış sesi: dosya yok, Web Audio ile üretilen kısa, yumuşak bir çan (iki kısmi ton + hafif yükselen süpürme)
+  function lmPlaySfx() {
+    try {
+      const t = audioCtx.currentTime, out = audioCtx.createGain();
+      out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.22, t + .04); out.gain.exponentialRampToValueAtTime(.0001, t + 1.4);
+      out.connect(audioCtx.destination);
+      for (const [f, g] of [[660, 1], [990, .45], [1320, .2]]) {
+        const o = audioCtx.createOscillator(), og = audioCtx.createGain();
+        o.type = "sine"; o.frequency.setValueAtTime(f * .94, t); o.frequency.exponentialRampToValueAtTime(f, t + .25);
+        og.gain.value = g; o.connect(og).connect(out); o.start(t); o.stop(t + 1.5);
+      }
+    } catch {}
+  }
+  function lmState(text, isErr) { lmStateEl.textContent = text; lmStateEl.classList.toggle("err", !!isErr); }
+  function lmShow() {
+    lmEl.hidden = false; void lmEl.offsetWidth; lmEl.classList.add("show");
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const b = lmBtn.getBoundingClientRect(), o = lmOrbCv.getBoundingClientRect();
+    const fly = lmBtn.querySelector("svg").cloneNode(true);
+    fly.classList.add("lmFly");
+    Object.assign(fly.style, { left: b.left + 10 + "px", top: b.top + 10 + "px", width: b.width - 20 + "px", height: b.height - 20 + "px" });
+    document.body.append(fly);
+    const dx = innerWidth / 2 - (b.left + b.width / 2), dy = o.top + o.height / 2 - (b.top + b.height / 2);
+    fly.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 },
+                 { transform: `translate(${dx}px,${dy}px) scale(3.2)`, opacity: 1, offset: .65 },
+                 { transform: `translate(${dx}px,${dy}px) scale(5)`, opacity: 0 }],
+                { duration: 700, easing: "cubic-bezier(.3,.8,.3,1)" }).onfinish = () => fly.remove();
+  }
+  function lmHide() {
+    lmEl.classList.remove("show");
+    cancelAnimationFrame(lmRaf); lmRaf = 0;
+    try { lmSrc?.disconnect(); lmAn?.disconnect(); lmMute?.disconnect(); } catch {}
+    lmSrc = lmAn = lmMute = null;
+    setTimeout(() => { if (!lmOn) lmEl.hidden = true; }, 380);
+  }
+  // Küre motoru sayfa açıldıktan sonra boşta hazırlanır: gölgelendirici derlemesi ilk açılıştaki uçuş animasyonunu takılmasın
+  let lmReady = null;
+  function lmPrepare() {
+    return lmReady = lmReady || (async () => {
+      try { await lmScript("/orb/rezonans.js"); lmEng = window.Rezonans(lmOrbCv, matchMedia("(pointer: coarse)").matches ? { n: 256, alt: 16 } : undefined); return true; }   // telefonda küçük ızgara: ısınma
+      catch { lmEng = null; return false; }
+    })();
+  }
+  setTimeout(lmPrepare, 1500);
+  async function lmVisual(st) {
+    lmAn = audioCtx.createAnalyser(); lmAn.fftSize = 2048; lmAn.smoothingTimeConstant = .5;
+    lmSrc = audioCtx.createMediaStreamSource(st); lmSrc.connect(lmAn);
+    lmMute = audioCtx.createGain(); lmMute.gain.value = 0; lmAn.connect(lmMute); lmMute.connect(audioCtx.destination);   // Safari bağlı olmayan analizörü işletmez
+    if (!(await lmPrepare())) { lmOrbCv.hidden = true; $("lmFallback").hidden = false; }   // WebGL2 kayan nokta yoksa: altın gradyan küre, sesle nefes alır
+    if (!lmOn || !lmAn) return;
+    const an = lmAn, spek = new Uint8Array(an.frequencyBinCount), hz = audioCtx.sampleRate / an.fftSize;
+    const P = { dark: [0.012, 0.013, 0.018], coolMid: [0.28, 0.31, 0.38], coolHi: [0.95, 0.97, 1.00],   // Platin × Altın
+                warmMid: [0.74, 0.48, 0.14], warmHi: [1.00, 0.93, 0.74] };
+    const yum = { aA: 0, aB: 0, boy: 1, sev: 0 };
+    let perde = 140, last = performance.now() / 1000;
+    // ısınma (yalnız dokunmatik): simülasyon 30 Hz, 256/16 ızgarada hareket hızı masaüstüyle aynı kalır, yük 1/8 (motor eski sürümse,
+    // eng.n yok = 512/16, 20 Hz); masaüstü eskisi gibi her karede. Dalga boyu ızgaraya göre ölçeklenir.
+    const dok = matchMedia("(pointer: coarse)").matches;
+    const ara = dok ? 1000 / (lmEng && !lmEng.n ? 20 : 30) : 0, sc = lmEng ? (lmEng.n || 512) / 512 : 1;
+    let son = -1e9;
+    const frame = (ms) => {
+      if (!lmOn || lmAn !== an) return;
+      if (ms - son < ara - 4) { lmRaf = requestAnimationFrame(frame); return; }
+      son = ms;
+      const t = ms / 1000, dt = Math.min(.05, t - last); last = t;
+      const k6 = (x) => 1 - Math.pow(1 - x, dt * 60);   // 60 karelik yumuşatma katsayısı, seyrek adımda aynı zaman sabiti
+      an.getByteFrequencyData(spek);
+      // perde (80–350 Hz tepe), parlaklık (350–5000 Hz ağırlık merkezi): panodaki "Dinliyor" sürüşü, sentetik zarf yerine gerçek mikrofon
+      let tepe = 0, tepeF = 140, ust = 0, agir = 0, top = 1e-6;
+      for (let i = Math.round(80 / hz); i < Math.round(5000 / hz); i++) {
+        const v = spek[i] / 255, f = i * hz;
+        if (f < 350) { if (v > tepe) { tepe = v; tepeF = f; } }
+        else { const w = Math.max(0, v - .3); ust = Math.max(ust, v); agir += w * f; top += w; }
+      }
+      const alt = lmClamp((tepe - .35) / .45), us = lmClamp((ust - .3) / .45), sev = Math.max(alt, us * .8);
+      if (alt > .1) perde += (tepeF - perde) * k6(.3);
+      const parlak = Math.min(3200, Math.max(400, agir / top));
+      if (lmEng && P) {
+        // Chladni (saf titreşim modu): kol sayısı 4/6/8 arasında 3,4 sn'de bir değişir; perde kaba biçimi,
+        // sesin parlaklığı ince işlemeyi sürer (panodaki "Konuşuyor"). Sessizken desen sönmez, hafif kalır.
+        const dilim = Math.floor(t / 3.4), nA = [4, 6, 8][Math.floor(Math.abs(Math.sin(dilim * 12.9898) * 43758.5453) % 1 * 3)];
+        const d = { tur: 1, nA, rotA: 0, lamA: lmLmap(perde, 80, 320, 156, 74) * sc, ampA: Math.max(.3, 1.8 * alt),
+                    nB: nA * 2, rotB: 0, lamB: lmLmap(parlak, 400, 3200, 36, 19) * sc, ampB: 1.4 * us };
+        yum.aA += (d.ampA - yum.aA) * k6(d.ampA > yum.aA ? .5 : .08);
+        yum.aB += (d.ampB - yum.aB) * k6(d.ampB > yum.aB ? .5 : .08);
+        yum.sev += (.1 + .6 * sev - yum.sev) * k6(.2); yum.boy += (1.02 + .05 * sev - yum.boy) * k6(.12);
+        lmEng.adim({ ...d, ampA: yum.aA, ampB: yum.aB, kivam: .3, hiz: 1, dt });
+        const k = Math.min(2, devicePixelRatio || 1), w = Math.round(lmOrbCv.clientWidth * k), h = Math.round(lmOrbCv.clientHeight * k);
+        if (lmOrbCv.width !== w || lmOrbCv.height !== h) { lmOrbCv.width = w; lmOrbCv.height = h; }
+        lmEng.temizle();
+        lmEng.ciz([0, 0, w, h], { palet: P, krom: 1, film: .3, gokkusagi: 0, isima: .15, ayrisma: .05, kristal: 0,
+          kabarti: .5, canli: .8, isi: .65, t, kenar: .024, seviye: yum.sev, boy: yum.boy * (1 + .02 * yum.sev),
+          sekil: [.01 * yum.aA * Math.sin(t * 6.9), nA <= 6 ? nA : 2, 0] });   // isi .65: platin yerine altın tonu öne çıkar
+      } else $("lmFallback").style.setProperty("--lv", sev.toFixed(2));
+      // frekans çubukları: 80 Hz – 6 kHz logaritmik, ortadan iki yana aynalı, alttan yukarı
+      const k2 = Math.min(2, devicePixelRatio || 1), W = Math.round(lmBarsCv.clientWidth * k2), H = Math.round(lmBarsCv.clientHeight * k2);
+      if (lmBarsCv.width !== W || lmBarsCv.height !== H) { lmBarsCv.width = W; lmBarsCv.height = H; }
+      const g = lmBarsCv.getContext("2d"), n = 24, bw = W / (n * 2) * .55, gr = g.createLinearGradient(0, H, 0, 0);
+      gr.addColorStop(0, "#a8722a"); gr.addColorStop(.5, "#d9a24a"); gr.addColorStop(1, "#fff1c9");
+      g.clearRect(0, 0, W, H); g.fillStyle = gr;
+      for (let j = 0; j < n; j++) {
+        const f0 = 80 * Math.pow(75, j / n), f1 = 80 * Math.pow(75, (j + 1) / n);
+        let m = 0; for (let i = Math.floor(f0 / hz); i <= Math.ceil(f1 / hz); i++) m = Math.max(m, spek[i] || 0);
+        const bh = Math.max(3 * k2, Math.pow(m / 255, 1.6) * H * .95);
+        for (const side of [-1, 1]) {
+          const x = W / 2 + side * (j + .5) * (W / (n * 2)) - bw / 2;
+          g.beginPath(); g.roundRect ? g.roundRect(x, H - bh, bw, bh, bw / 2) : g.rect(x, H - bh, bw, bh); g.fill();   // alttan büyür: ekranın dibine yaslı
+        }
+      }
+      lmRaf = requestAnimationFrame(frame);
+    };
+    lmRaf = requestAnimationFrame(frame);
+  }
+  function liveMicOff(err) {
+    const s = lmStop; lmStop = null; lmOn = false;
+    lmBtn.classList.remove("on"); lmBtn.setAttribute("aria-pressed", "false");
+    try { lmLock?.release(); } catch {} lmLock = null;
+    if (s) s();
+    if (err) { lmState("Kapandı: " + err, true); addLog("Canlı mikrofon: " + err, "", true); setTimeout(lmHide, 1600); }
+    else lmHide();
+  }
+  async function liveMicOn() {
+    lmOn = true; lmBtn.classList.add("on"); lmBtn.setAttribute("aria-pressed", "true");
+    lmState("Bağlanıyor…"); lmShow();
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+      if (audioCtx.state !== "running") audioCtx.resume();   // dokunuşun içinde
+      lmPlaySfx();
+      const st = await ensureStream();
+      if (!lmOn) return;
+      lmVisual(st);
+      const stop = await startLiveMic({ token, ctx: audioCtx, stream: st,
+        onOpen: () => { lmState("PC mikrofonu açık · konuş"); addLog("Canlı mikrofon açık", "PC'nin varsayılan mikrofonu şimdi telefon", false); },
+        onEnd: (err) => { if (lmOn) liveMicOff(err); } });
+      if (!lmOn) return stop();   // bağlanırken kapatıldı
+      lmStop = stop;
+      try { lmLock = await navigator.wakeLock?.request("screen"); } catch {}
+    } catch (e) { liveMicOff("açılamadı: " + e.message); }
+  }
+  lmBtn.addEventListener("click", () => lmOn ? liveMicOff() : liveMicOn());
+  $("lmClose").addEventListener("click", () => liveMicOff());
+
+  // Ses dalgası: mikrofon düzeyi her karede bir çubuk olarak sağdan girer (yalnız dikte ekranında çizilir)
+  const wave = $("wave"), recTimeEl = $("recTime");
+  let levels = [], recStartAt = 0;
+  function drawWave() {
+    const dpr = devicePixelRatio || 1, w = wave.clientWidth, h = wave.clientHeight;
+    if (!w) return;
+    if (wave.width !== Math.round(w * dpr)) { wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr); }
+    const g = wave.getContext("2d"), step = 5, n = Math.floor(w / step);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#d97757";
+    const vis = levels.slice(-n);
+    for (let i = 0; i < vis.length; i++) {
+      const bh = Math.max(3, vis[i] * h);
+      const x = w - (vis.length - i) * step;
+      g.beginPath(); g.roundRect ? g.roundRect(x, (h - bh) / 2, 3, bh, 1.5) : g.rect(x, (h - bh) / 2, 3, bh); g.fill();
+    }
+  }
   function runMeter() {
     if (!analyser) return;
     const buf = new Uint8Array(analyser.fftSize);
-    const tick = () => {
+    let last = 0;
+    const tick = (now) => {
       analyser.getByteTimeDomainData(buf);
       let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
-      meterBar.style.width = Math.min(100, peak / 64 * 100) + "%";
+      micLevel = Math.min(1, peak / 64);
+      if (recording && recTarget === "pc" && now - last > 45) {
+        last = now;
+        levels.push(Math.min(1, Math.sqrt(micLevel) * 1.1)); if (levels.length > 300) levels.shift();
+        drawWave();
+        const sec = Math.floor((performance.now() - recStartAt) / 1000);
+        recTimeEl.textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+      }
       meterRaf = requestAnimationFrame(tick);
     };
-    tick();
+    meterRaf = requestAnimationFrame(tick);
   }
-  function stopMeter() { cancelAnimationFrame(meterRaf); meterBar.style.width = "0"; }
+  function stopMeter() { cancelAnimationFrame(meterRaf); micLevel = 0; }
+
+  // Canlı metin: kayıt sürerken birikmiş ses birkaç saniyede bir yazıya çevrilir (yalnız telefonda gösterilir,
+  // PC'ye yazılmaz, düzenleme yok). Bitince tüm ses bir kez çözülür, Temizle/Kısalt en sonda uygulanır.
+  let liveGen = 0, liveEl = null, liveT = 0;
+  const stage = $("stage");
+  let liveShown = "", liveAnim = 0;
+  function liveBubble() {
+    liveEl?.remove();
+    liveEl = document.createElement("div"); liveEl.className = "live";
+    liveEl.innerHTML = '<small></small><span></span><i class="cur"></i>';
+    liveEl.firstChild.textContent = "canlı" + (mode !== "raw" ? " · bitince " + (mode === "short" ? "Kısalt" : "Temizle") + " uygulanır" : "");
+    stage.insertBefore(liveEl, $("att"));
+    liveShown = "";
+  }
+  // Yeni parça gelince değişmeyen baş kısım kalır, yeni kelimeler tek tek eklenir (metin zıplamasın)
+  function liveShow(text) {
+    if (!liveEl) return;
+    clearInterval(liveAnim);
+    const span = liveEl.children[1], a = liveShown.split(/\s+/).filter(Boolean), b = text.split(/\s+/).filter(Boolean);
+    let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++;
+    let shown = b.slice(0, k);
+    span.textContent = shown.join(" ");
+    const rest = b.slice(k), per = Math.max(40, Math.min(140, 1800 / Math.max(1, rest.length)));
+    liveShown = text;
+    liveAnim = setInterval(() => {
+      if (!rest.length || !liveEl) return clearInterval(liveAnim);
+      shown.push(rest.shift()); span.textContent = shown.join(" ");
+      liveEl.scrollTop = liveEl.scrollHeight;
+    }, per);
+  }
+  function liveStart() {
+    const g = ++liveGen;
+    liveBubble();
+    const tick = async () => {
+      if (g !== liveGen || !recording) return;
+      let gap = 2500;
+      if (chunks.length) {
+        const t0 = performance.now();
+        try {
+          const b = new Blob(chunks, { type: recorder.mimeType || "audio/mp4" });
+          const r = await api("/api/transcribe?inject=0&mode=raw&live=1", { method: "POST", body: b, headers: { "content-type": b.type } });
+          if (g === liveGen && liveEl && r.text) liveShow(r.text);
+        } catch {}                         // canlı önizleme düşerse sonuç yine gelir
+        gap = Math.max(2000, 2 * (performance.now() - t0));   // uzun kayıtta GPU'yu boğma
+      }
+      if (g === liveGen && recording) liveT = setTimeout(tick, gap);
+    };
+    liveT = setTimeout(tick, 1800);
+  }
+  function liveStop(final) {
+    liveGen++; clearTimeout(liveT); clearInterval(liveAnim);
+    if (!liveEl) return;
+    if (final === "busy") { liveEl.firstChild.textContent = mode === "raw" ? "çözümleniyor…" : "çözümleniyor ve " + (mode === "short" ? "kısaltılıyor…" : "temizleniyor…"); liveEl.lastChild.remove(); }
+    else { liveEl.remove(); liveEl = null; }
+  }
+  function recUI(on) {
+    $("composer").classList.toggle("rec", on); stage.classList.toggle("rec", on);
+    if (on) { levels = []; recStartAt = performance.now(); recTimeEl.textContent = "0:00"; requestAnimationFrame(drawWave); }
+    if (on) setStatus("rec", "dinliyor"); else if (!busy) setStatus("ok", "hazır");
+    actState();
+  }
 
   async function startRec() {
     if (recording) return;
     try { await ensureStream(); }
     catch (e) { addLog("Mikrofon açılamadı: " + e.message + ". Sertifika kurulumu tamam mı?", "", true); return; }
-    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx && audioCtx.state !== "running") audioCtx.resume().catch(() => {});
     const mime = pickMime();
     recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     chunks = [];
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-    recorder.onstop = () => send(new Blob(chunks, { type: recorder.mimeType || mime || "audio/mp4" }));
-    recorder.start();
+    recorder.onstop = () => discardRec ? (discardRec = false) : send(new Blob(chunks, { type: recorder.mimeType || mime || "audio/mp4" }));
+    recTarget = "pc";
+    recorder.start(1000);   // 1 sn parçalar, canlı metin için
     recording = true;
-    mic.classList.add("rec"); mic.textContent = "Dinliyorum… (bitirmek için dokun)";
+    recUI(true); liveStart();
     runMeter();
     try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
   }
@@ -253,49 +914,72 @@
     if (!recording) return;
     recording = false;
     recorder.stop();
-    mic.classList.remove("rec"); mic.textContent = "Konuşmak için dokun";
+    liveStop("busy"); recUI(false);
     stopMeter();
   }
 
   async function send(blob) {
-    if (blob.size < 800) return;
-    busy++; mic.classList.add("busy");
+    if (blob.size < 800) { liveStop(); return; }
+    busy++; act.classList.add("busy");
     setStatus("busy", mode === "raw" ? "çözümleniyor…" : "çözümleniyor ve düzenleniyor…");
-    const inj = $("injectToggle").checked ? "1" : "0";
     try {
-      const r = await api(`/api/transcribe?inject=${inj}&mode=${mode}`, {
+      const r = await api(`/api/transcribe?inject=0&mode=${mode}`, {
         method: "POST", body: blob, headers: { "content-type": blob.type || "application/octet-stream" }
       });
-      if (r.text) addResult(r);
+      liveStop();
+      if (r.text || voiceToggle.checked) await deliver(r, blob);
       else addLog("(konuşma algılanmadı)", r.raw ? "ham: " + r.raw : "", false);
       setStatus("ok", "hazır");
     } catch (e) {
+      liveStop();
       addLog("Hata: " + e.message, "", true); setStatus("err", "hata");
     } finally {
-      if (--busy === 0) mic.classList.remove("busy");
+      if (--busy === 0) act.classList.remove("busy");
     }
   }
 
-  // Dokun = aç/kapa; basılı tut (>400 ms) = bırakınca gönder
+  // Dikte sonucu: "PC'ye yaz" ve "Otomatik gönder" bu anda okunur (dikte sırasında değiştirilebilir).
+  // Kutuda bekleyen ekler varsa önce onlar gider, Enter en sonda bir kez. "PC'ye yaz" kapalıysa metin kutuya.
+  async function deliver(r, audio) {
+    // "Ses olarak" açıkken dikte PC'ye ses dosyası olarak gider (ör. video revizesi için sesli not); yazısı kartta
+    if (voiceToggle.checked && audio && $("injectToggle").checked) {
+      const list = takeAtts(), ops = list.map(attOp);
+      ops.push(async (enter) => { await sendAudio(audio, enter); Object.assign(r, { voiceSent: true, enter }); });
+      try { await runOps(ops); } catch (e) { addLog("Ses gönderilemedi: " + e.message, "", true); }
+      if (list.some(a => a.kind !== "audio")) logSent(list.filter(a => a.kind !== "audio"), "");
+      addResult(r, "", audio); return;
+    }
+    if (!$("injectToggle").checked || box.value.trim()) { insertText((box.value && !/\s$/.test(box.value) ? " " : "") + r.text); r.boxed = true; addResult(r, "", audio); return; }
+    const list = takeAtts();
+    const ops = list.map(attOp);
+    ops.push(async (enter) => { const t = await typeText(r.text, enter, true); Object.assign(r, { typed: true, chunk: t.chunk, enter }); });
+    try { await runOps(ops); }
+    catch (e) { addLog("Yazılamadı: " + e.message, "", true); }
+    if (list.some(a => a.kind !== "audio")) logSent(list.filter(a => a.kind !== "audio"), "");
+    addResult(r, "", audio);
+  }
+
+  // Dikte düğmesi: boşken dokun = başlat / bitir, basılı tut (>400 ms) = bırakınca bitir; kutu doluysa gönder
   let downAt = 0, startedByThisPress = false;
-  mic.addEventListener("pointerdown", (e) => {
+  act.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    downAt = performance.now();
-    if (recording) { stopRec(); startedByThisPress = false; }
-    else { startedByThisPress = true; startRec(); }
+    if (recording) { stopRec(); startedByThisPress = false; return; }
+    // iOS: ses bağlamı yalnız dokunuşun içinde açılır (getUserMedia beklemesinden sonra açılırsa askıda kalır)
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state !== "running") audioCtx.resume(); } catch {}
+    downAt = performance.now(); startedByThisPress = true; startRec();
   });
   const onUp = () => {
     if (startedByThisPress && recording && performance.now() - downAt > 400) stopRec();
     startedByThisPress = false;
   };
-  mic.addEventListener("pointerup", onUp);
-  mic.addEventListener("pointercancel", onUp);
-  mic.addEventListener("contextmenu", (e) => e.preventDefault());
-
-  document.querySelectorAll("[data-key]").forEach(b => b.addEventListener("click", async () => {
-    try { await api("/api/key/" + b.dataset.key, { method: "POST" }); }
-    catch (e) { addLog("Hata: " + e.message, "", true); }
-  }));
+  act.addEventListener("pointerup", onUp);
+  act.addEventListener("pointercancel", onUp);
+  act.addEventListener("contextmenu", (e) => e.preventDefault());
+  $("sendBtn").addEventListener("click", () => sendComposer());
+  $("recCancel").addEventListener("click", () => {
+    if (!recording) return;
+    discardRec = true; stopRec(); liveStop(); addLog("Kayıt iptal edildi", "", false);
+  });
 
   // Geri al: dokun = son dikteyi sil, 600 ms basılı tut = bu penceredeki tüm dikteleri sil
   const undoBtn = $("undo");
@@ -322,22 +1006,19 @@
   undoBtn.addEventListener("pointercancel", () => undoUp(true));
   undoBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 
-  async function sendManual() {
-    const inp = $("manual"), text = inp.value;
-    if (!text) return;
-    try {
-      await api("/api/type", { method: "POST", headers: { "content-type": "application/json" },
-                               body: JSON.stringify({ text }) });
-      addLog(text, "elle gönderildi"); inp.value = "";
-    } catch (e) { addLog("Hata: " + e.message, "", true); }
+  // iOS klavyesi açılınca sabit denetimleri klavyenin üstüne it
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const kb = () => document.documentElement.style.setProperty("--kb",
+      Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + "px");
+    vv.addEventListener("resize", kb); vv.addEventListener("scroll", kb);
   }
-  $("send").addEventListener("click", sendManual);
-  $("manual").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendManual(); } });
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") ping();
     else if (recording) stopRec();
   });
+  actState();
   ping();
 })();
 </script>

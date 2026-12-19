@@ -3,7 +3,7 @@
 Telefon (iOS Safari) sesi audio/mp4 (AAC) olarak yollar; ffmpeg ile 16 kHz mono
 16-bit WAV'a çevrilir ve backend'e verilir.
 
-- WhisperCppBackend: whisper.cpp `whisper-server.exe` (Vulkan → AMD GPU). Model bir kez
+- WhisperCppBackend: whisper.cpp `whisper-server.exe` (Vulkan: AMD, NVIDIA, Intel ekran kartı; yoksa işlemci). Model bir kez
   belleğe yüklenir, alt süreç olarak yaşar; yerel HTTP ile konuşulur.
 - FasterWhisperBackend: CPU yedeği; HF cache'teki Systran/faster-whisper-* modelleri.
 
@@ -32,8 +32,9 @@ MIN_SECONDS = 0.3
 
 # Whisper'ın sessizlik/gürültüde uydurduğu bilinen Türkçe kalıplar (çıktının tamamıysa atılır)
 _HALLUCINATIONS = [
-    r"altyaz[ıi].*",
-    r"abone ol.*",
+    # Tek başına "Altyazı"/"Abone ol" atılır; "Altyazı rengini değiştir" gibi gerçek cümleler kalır.
+    r"alt\s?yaz[ıi](?:lar)?\W*",
+    r"abone ol(?:un|mayı unutmayın)?\W*",
     r"izledi[ğg]iniz i[çc]in te[şs]ekk[üu]rler.*",
     r"(bir sonraki|ba[şs]ka bir) videoda g[öo]r[üu][şs]mek [üu]zere.*",
     r"m\.?\s?k\.?",
@@ -42,17 +43,68 @@ _HALLUCINATIONS = [
 _HALLU_RE = re.compile(r"^\s*(?:" + "|".join(_HALLUCINATIONS) + r")\s*$", re.IGNORECASE)
 
 
+# Kenarda (metnin başı/sonu) tek başına duran uydurma cümleler. Burayı genişletmek yeterli.
+# Eşleşme Türkçe katlanmış (İ→i, I→ı) küçük harfli metinde yapılır; noktalama/boşluk esnektir.
+# Çok özgül kredi kalıpları: sonda cümle sınırı olmadan da silinir ("Raporu gönder Altyazı M.K.").
+_CREDIT_HALLUCINATIONS = [
+    r"alt\s?yaz[ıi]\s*m\.?\s?k\.?",
+    r"alt\s?yaz[ıi]lar[^.!?]{0,60}?taraf[ıi]ndan",
+    r"subtitles? (?:by|made by)\s+\S+(?:\s\S+){0,4}",
+]
+# Gerçek cümlenin parçası olabilen kalıplar: sonda yalnız cümle sınırından sonra silinir.
+# Tek başına "altyazı" burada yok: gerçek cümlede sık geçer ("Altyazı rengini değiştir").
+_EDGE_HALLUCINATIONS = [
+    r"[iı]zledi[ğg]iniz i[çc]in te[şs]ekk[üu]r(?:ler| ederim)",
+    r"abone olmay[ıi] unutmay[ıi]n",
+    r"videoyu be[ğg]enmeyi unutmay[ıi]n",
+    r"(?:bir sonraki|ba[şs]ka bir) videoda g[öo]r[üu][şs]mek [üu]zere",
+    r"thanks for watching",
+    r"thank you for watching",
+]
+_PUNCT = r"[\s.,!?…:;\-–—\"'«»]*"
+_CREDIT = "(?:" + "|".join(_CREDIT_HALLUCINATIONS) + ")"
+_EDGE = "(?:" + "|".join(_CREDIT_HALLUCINATIONS + _EDGE_HALLUCINATIONS) + ")"
+_LEAD_RE = re.compile(r"^" + _PUNCT + _EDGE + r"(?=[\s.,!?…:;]|$)" + _PUNCT)
+_TRAIL_RE = re.compile(r"(?:(?:^|(?<=[.!?…]))" + _PUNCT + _EDGE + r"|" + r"\s*" + _CREDIT + r")"
+                       + _PUNCT + r"$")
+
+
+def _tr_fold(s: str) -> str:
+    """Türkçe-uyumlu küçük harf; uzunluğu korur ki indeksler özgün metne uysun."""
+    return s.replace("İ", "i").replace("I", "ı").lower()
+
+
+def strip_edge_hallucinations(text: str) -> str:
+    """Metnin başındaki/sonundaki tek başına uydurma kalıpları siler; ortadakilere dokunmaz."""
+    while True:
+        folded = _tr_fold(text)
+        m = _LEAD_RE.match(folded)
+        if m and m.end() > 0:
+            text = text[m.end():]
+            continue
+        m = _TRAIL_RE.search(folded)
+        if m and m.start() < len(text):
+            text = text[:m.start()]
+            continue
+        return text.strip()
+
+
 def clean_text(text: str) -> str:
     text = re.sub(r"\s+", " ", text).strip()
+    text = strip_edge_hallucinations(text)
     if not text or _HALLU_RE.match(text):
         return ""
     return text
 
 
 def find_ffmpeg() -> str:
+    """Önce kurulumun indirdiği bin/ffmpeg.exe, yoksa PATH."""
+    local = ROOT / "bin" / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+    if local.exists():
+        return str(local)
     exe = shutil.which("ffmpeg")
     if not exe:
-        raise RuntimeError("ffmpeg bulunamadı (PATH'te olmalı)")
+        raise RuntimeError("ffmpeg bulunamadı: kur.ps1'i yeniden çalıştırın ya da ffmpeg'i PATH'e ekleyin")
     return exe
 
 
@@ -149,7 +201,7 @@ class WhisperCppBackend(Backend):
         self.port = port
         self.language = language
         self.prompt = prompt
-        self.threads = threads
+        self.threads = threads or max(2, min(8, (os.cpu_count() or 4) - 2))  # 0 = otomatik
         self.flash_attn = flash_attn
         self.proc: subprocess.Popen | None = None
         self.url = f"http://127.0.0.1:{port}"
@@ -157,9 +209,9 @@ class WhisperCppBackend(Backend):
 
     async def start(self) -> None:
         if not self.exe.exists():
-            raise RuntimeError(f"{self.exe} yok — önce scripts/build_whispercpp.ps1 çalıştırın")
+            raise RuntimeError(f"{self.exe} yok: önce kur.ps1 çalıştırın")
         if not self.model.exists():
-            raise RuntimeError(f"{self.model} yok — önce scripts/download_model.ps1 çalıştırın")
+            raise RuntimeError(f"{self.model} yok: önce kur.ps1 çalıştırın (ya da scripts/download_model.ps1)")
         # Göreli yol: kullanıcı klasöründeki ASCII olmayan karakterler (ör. "İ") C tarafında fopen'ı bozabilir
         model_arg = os.path.relpath(self.model, self.exe.parent)
         args = [str(self.exe), "-m", model_arg, "--host", "127.0.0.1",
@@ -236,8 +288,11 @@ class FasterWhisperBackend(Backend):
 
         def run() -> str:
             segments, _ = self.model.transcribe(pcm, language=self.language, beam_size=1,
-                                                initial_prompt=self.prompt or None, vad_filter=True)
-            return " ".join(s.text for s in segments)
+                                                initial_prompt=self.prompt or None, vad_filter=True,
+                                                condition_on_previous_text=False)
+            # sessizlik/gürültü segmentlerini at: konuşma yok ihtimali yüksek + düşük güven
+            return " ".join(s.text for s in segments
+                            if not (s.no_speech_prob > 0.6 and s.avg_logprob < -1.0))
 
         return await asyncio.to_thread(run)
 

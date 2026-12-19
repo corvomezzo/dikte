@@ -101,6 +101,13 @@ if sys.platform == "win32":
     _kernel32.GlobalLock.restype = ctypes.c_void_p
     _kernel32.GlobalLock.argtypes = (wintypes.HGLOBAL,)
     _kernel32.GlobalUnlock.argtypes = (wintypes.HGLOBAL,)
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    _kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                     ctypes.POINTER(wintypes.DWORD))
+    _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
 
 
 def _send(events: list[INPUT]) -> None:
@@ -163,6 +170,73 @@ def paste_text(text: str) -> None:
         _set_clipboard_text(previous)
 
 
+CF_DIB = 8
+VK_MENU = 0x12
+# Claude Code'un resim yapıştırma kısayolu Windows'ta Alt+V (Ctrl+V metin yapıştırır, terminal yakalayabilir)
+IMAGE_ALT_V_APPS = ("wave.exe", "windowsterminal.exe", "code.exe", "cursor.exe", "pwsh.exe",
+                    "powershell.exe", "cmd.exe", "conhost.exe", "openconsole.exe")
+
+
+def _set_clipboard_image(data: bytes) -> None:
+    """Resmi (JPEG/PNG baytları) panoya CF_DIB (+ "PNG" biçimi) olarak koyar."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(data))
+    img.load()
+    if img.mode != "RGB":
+        bg = Image.new("RGB", img.size, (255, 255, 255))
+        bg.paste(img.convert("RGBA"), mask=img.convert("RGBA").split()[3])
+        img = bg
+    out = io.BytesIO()
+    img.save(out, "BMP")
+    dib = out.getvalue()[14:]  # BMP dosya başlığı çıkar → CF_DIB
+    png = io.BytesIO()
+    img.save(png, "PNG")
+    png_b = png.getvalue()
+
+    def alloc(b: bytes):
+        h = _kernel32.GlobalAlloc(GMEM_MOVEABLE, len(b))
+        ptr = _kernel32.GlobalLock(h)
+        ctypes.memmove(ptr, b, len(b))
+        _kernel32.GlobalUnlock(h)
+        return h
+
+    h_dib, h_png = alloc(dib), alloc(png_b)
+    _user32.RegisterClipboardFormatW.restype = wintypes.UINT
+    fmt_png = _user32.RegisterClipboardFormatW("PNG")
+    _open_clipboard()
+    try:
+        _user32.EmptyClipboard()
+        _user32.SetClipboardData(CF_DIB, h_dib)
+        _user32.SetClipboardData(fmt_png, h_png)
+    finally:
+        _user32.CloseClipboard()
+
+
+def clipboard_has_image() -> bool:
+    _open_clipboard()
+    try:
+        return bool(_user32.IsClipboardFormatAvailable(CF_DIB))
+    finally:
+        _user32.CloseClipboard()
+
+
+def paste_image(data: bytes, send_keys: bool = True) -> str:
+    """Resmi panoya koyar; send_keys ise odaktaki pencereye yapıştırma tuşunu yollar.
+    Dönen: kullanılan kısayol ("alt+v", "ctrl+v" ya da "yok")."""
+    _set_clipboard_image(data)
+    if not send_keys:
+        return "yok"
+    exe = foreground_exe()
+    if exe in IMAGE_ALT_V_APPS:
+        _send([_vk(VK_MENU), _vk(VK_V), _vk(VK_V, up=True), _vk(VK_MENU, up=True)])
+        return "alt+v"
+    _send([_vk(VK_CONTROL), _vk(VK_V), _vk(VK_V, up=True), _vk(VK_CONTROL, up=True)])
+    return "ctrl+v"
+
+
 def press(key: str) -> None:
     vk = SPECIAL_KEYS[key]
     _send([_vk(vk), _vk(vk, up=True)])
@@ -174,6 +248,41 @@ def backspace(n: int) -> None:
 
 def foreground_window() -> int:
     return _user32.GetForegroundWindow() or 0
+
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+
+def foreground_exe() -> str:
+    """Odaktaki pencerenin program adı, küçük harf (ör. "wave.exe"); okunamazsa ""."""
+    if sys.platform != "win32":
+        return ""
+    hwnd = _user32.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    pid = wintypes.DWORD()
+    _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(buf))
+        if not _kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return ""
+        return buf.value.rsplit("\\", 1)[-1].lower()
+    finally:
+        _kernel32.CloseHandle(h)
+
+
+def pick_mode(default: str, paste_apps: list[str] | tuple[str, ...] = ()) -> str:
+    """Odaktaki program paste_apps içindeyse "paste". Wave gibi terminaller hızlı gelen
+    tuş vuruşlarını sırasız işliyor (harfler karışıyordu); yapıştırma tek parça gider."""
+    if default != "paste" and paste_apps:
+        exe = foreground_exe()
+        if exe and exe in {a.lower() for a in paste_apps}:
+            return "paste"
+    return default
 
 
 class TypedHistory:

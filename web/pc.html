@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Dikte · Telefonu bağla</title>
+<style>
+  :root { --bg: #faf9f5; --fg: #1f1e1c; --muted: #6d6b66; --card: #fff; --line: #e6e3da; --accent: #c96442; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1f1e1c; --fg: #f2f0ea; --muted: #a29f97; --card: #2a2926; --line: #3a3834; --accent: #e07a56; }
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--fg); margin: 0; padding: 32px 20px 48px;
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .step { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+       background: var(--accent); color: #fff; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 18px; margin: 0 0 6px; }
+  .qr { background: #fff; border-radius: 12px; padding: 10px; width: 220px; max-width: 100%; margin: 12px 0 8px; }
+  .qr svg { display: block; width: 100%; height: auto; }
+  small, .muted { color: var(--muted); }
+  code { word-break: break-all; font-size: 12px; color: var(--muted); }
+  details { margin-top: 8px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .warn { margin-top: 24px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Telefonu bağla</h1>
+  <p class="lead">Telefon ve bu bilgisayar <b>aynı Wi-Fi ağında</b> olmalı. Üç adım, bir kerelik. Bu sayfayı kimseye gösterme: 2. ve 3. QR kod bilgisayarına yazma izni verir.</p>
+
+  <div class="steps">
+    <section class="step">
+      <div class="n">1</div>
+      <h2>Sertifikayı kur</h2>
+      <div>Telefonun kamerasıyla okut. Açılan sayfadaki adımları izle (iPhone'da Safari, Android'de Chrome).</div>
+      <div class="qr">{{QR_SETUP_URL}}</div>
+      <code>{{SETUP_URL}}</code>
+    </section>
+
+    <section class="step">
+      <div class="n">2</div>
+      <h2>Dikte uygulamasını aç</h2>
+      <div>Sertifika kurulduktan sonra okut. Açılınca <b>Paylaş › Ana Ekrana Ekle</b> (Android: ⋮ › Ana ekrana ekle).</div>
+      <div class="qr">{{QR_APP_URL}}</div>
+      <details><summary>Açılmazsa (çoğu Android'de) bunu dene</summary>
+        <div class="qr">{{QR_APP_IP_URL}}</div>
+        <small>Bu adres bilgisayarın o anki IP'sini kullanır; ağ değişirse yeniden okutman gerekebilir.</small>
+      </details>
+    </section>
+
+    <section class="step">
+      <div class="n">3</div>
+      <h2>İsteğe bağlı: Mikrofon</h2>
+      <div>Telefon, bilgisayarın mikrofonu olur (toplantı, sesli komut). VB-CABLE sürücüsü kurulu olmalı. Ana ekrana "Mikrofon" adıyla ekle.</div>
+      <div class="qr">{{QR_MIC_URL}}</div>
+      <details><summary>Açılmazsa bunu dene</summary>
+        <div class="qr">{{QR_MIC_IP_URL}}</div>
+      </details>
+    </section>
+  </div>
+
+  <div class="warn">
+    Konuşma tanıma: <b>{{BACKEND}}</b>, tamamen bu bilgisayarda. Ses internete gitmez.<br>
+    Bu sayfayı yeniden açmak için: <code>{{PC_URL}}</code> (Başlat menüsünde "Dikte" kısayolu da açar).
+  </div>
+</main>
+</body>
+</html>
